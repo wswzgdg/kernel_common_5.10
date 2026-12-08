@@ -17,7 +17,7 @@ jobs:
       - name: Checkout kernel source
         uses: actions/checkout@v5
         with:
-          ref: android12-5.10-lts
+          ref: ${{ github.sha }}
           path: kernel_src
           fetch-depth: 1
 
