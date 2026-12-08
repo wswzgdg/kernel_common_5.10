@@ -1,150 +1,77 @@
-# How do I submit patches to Android Common Kernels
+<h1 align="center">OnePlus Ace 2 Android Common Kernel</h1>
 
-1. BEST: Make all of your changes to upstream Linux. If appropriate, backport to the stable releases.
-   These patches will be merged automatically in the corresponding common kernels. If the patch is already
-   in upstream Linux, post a backport of the patch that conforms to the patch requirements below.
-   - Do not send patches upstream that contain only symbol exports. To be considered for upstream Linux,
-additions of `EXPORT_SYMBOL_GPL()` require an in-tree modular driver that uses the symbol -- so include
-the new driver or changes to an existing driver in the same patchset as the export.
-   - When sending patches upstream, the commit message must contain a clear case for why the patch
-is needed and beneficial to the community. Enabling out-of-tree drivers or functionality is not
-not a persuasive case.
+<p align="center">面向一加 Ace 2（PHK110）的 Android 5.10 LTS 内核源码</p>
 
-2. LESS GOOD: Develop your patches out-of-tree (from an upstream Linux point-of-view). Unless these are
-   fixing an Android-specific bug, these are very unlikely to be accepted unless they have been
-   coordinated with kernel-team@android.com. If you want to proceed, post a patch that conforms to the
-   patch requirements below.
+<p align="center">
+  <a href="https://github.com/ShyCamellia/kernel_common_5.10/actions/workflows/build-platform.yml"><img alt="build-platform 构建状态" src="https://github.com/ShyCamellia/kernel_common_5.10/actions/workflows/build-platform.yml/badge.svg?branch=android12-5.10-lts"></a>
+</p>
 
-# Common Kernel patch requirements
+<p align="center">
+  <a href="#项目概览">项目概览</a> ·
+  <a href="#构建与产物">构建与产物</a> ·
+  <a href="#编辑规则">编辑规则</a> ·
+  <a href="#提交规则">提交规则</a>
+</p>
 
-- All patches must conform to the Linux kernel coding standards and pass `script/checkpatch.pl`
-- Patches shall not break gki_defconfig or allmodconfig builds for arm, arm64, x86, x86_64 architectures
-(see  https://source.android.com/setup/build/building-kernels)
-- If the patch is not merged from an upstream branch, the subject must be tagged with the type of patch:
-`UPSTREAM:`, `BACKPORT:`, `FROMGIT:`, `FROMLIST:`, or `ANDROID:`.
-- All patches must have a `Change-Id:` tag (see https://gerrit-review.googlesource.com/Documentation/user-changeid.html)
-- If an Android bug has been assigned, there must be a `Bug:` tag.
-- All patches must have a `Signed-off-by:` tag by the author and the submitter
+## 项目概览
 
-Additional requirements are listed below based on patch type
+本仓库基于 [AOSP Android Common Kernel](https://android.googlesource.com/kernel/common/+/refs/heads/android12-5.10-lts)，保留 OPlus 适配。GitHub 直接上游为 [wswzgdg/kernel_common_5.10](https://github.com/wswzgdg/kernel_common_5.10)。
 
-## Requirements for backports from mainline Linux: `UPSTREAM:`, `BACKPORT:`
+| 项目 | 配置 |
+| :--- | :--- |
+| 构建参考设备 | OnePlus Ace 2 · `PHK110` · `SM8475` |
+| 默认分支 | [`android12-5.10-lts`](https://github.com/ShyCamellia/kernel_common_5.10/tree/android12-5.10-lts) |
+| 内核版本 | 以 [Makefile](Makefile) 为准 |
+| 构建配置 | ARM64 · Clang 12 · [`gki_defconfig`](arch/arm64/configs/gki_defconfig) |
 
-- If the patch is a cherry-pick from Linux mainline with no changes at all
-    - tag the patch subject with `UPSTREAM:`.
-    - add upstream commit information with a `(cherry picked from commit ...)` line
-    - Example:
-        - if the upstream commit message is
-```
-        important patch from upstream
+## 构建与产物
 
-        This is the detailed description of the important patch
+[`build-platform`](.github/workflows/build-platform.yml) 同步 Ace 2 平台清单，再使用所选分支上触发运行的提交作为 `kernel_platform/common` 构建内核。
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-```
->- then Joe Smith would upload the patch for the common kernel as
-```
-        UPSTREAM: important patch from upstream
+1. 前往 [GitHub Actions](https://github.com/ShyCamellia/kernel_common_5.10/actions/workflows/build-platform.yml)，点击 **Run workflow**，选择分支和 `artifact`。
+2. 构建成功后，打开该次运行的详情页，在 **Artifacts** 下载产物。
 
-        This is the detailed description of the important patch
+| `artifact` | 产物 |
+| :--- | :--- |
+| `ak3`（默认） | 包含 `Image` 的 AnyKernel3 产物 |
+| `kernel-image` | `Image`、`vmlinux`、`System.map` |
+| `both` | 一次编译，同时上传上述两种产物 |
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
+> [!NOTE]
+> CI 覆盖镜像编译和打包，真机启动、厂商模块兼容性及设备树需要单独验证。
 
-        Bug: 135791357
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        (cherry picked from commit c31e73121f4c1ec41143423ac6ce3ce6dafdcec1)
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
+### 刷入兼容性
 
-- If the patch requires any changes from the upstream version, tag the patch with `BACKPORT:`
-instead of `UPSTREAM:`.
-    - use the same tags as `UPSTREAM:`
-    - add comments about the changes under the `(cherry picked from commit ...)` line
-    - Example:
-```
-        BACKPORT: important patch from upstream
+AnyKernel3 产物可在采用相同内核基线、且厂商模块 ABI/KMI 与启动布局兼容的 OPPO、一加和真我设备之间通刷。Ace 2 是当前构建使用的参考设备。
 
-        This is the detailed description of the important patch
+> [!WARNING]
+> AnyKernel3 产物当前关闭了机型检查。刷入前请按目标固件核对内核分支与 KMI 代次、厂商模块兼容性及启动分区布局。仅凭 `5.10` 版本号无法确定兼容性。
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
+### 同步 AOSP
 
-        Bug: 135791357
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        (cherry picked from commit c31e73121f4c1ec41143423ac6ce3ce6dafdcec1)
-        [joe: Resolved minor conflict in drivers/foo/bar.c ]
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
+维护者可从默认分支手动运行 [`sync-aosp`](.github/workflows/sync-aosp.yml)。有新的 AOSP 提交且合并成功时，工作流会创建 `sync/aosp-<运行 ID>-<尝试次数>` 分支，并在运行摘要中提供评审链接。遇到冲突时，摘要会列出冲突文件，流程随即停止。
 
-## Requirements for other backports: `FROMGIT:`, `FROMLIST:`,
+## 编辑规则
 
-- If the patch has been merged into an upstream maintainer tree, but has not yet
-been merged into Linux mainline
-    - tag the patch subject with `FROMGIT:`
-    - add info on where the patch came from as `(cherry picked from commit <sha1> <repo> <branch>)`. This
-must be a stable maintainer branch (not rebased, so don't use `linux-next` for example).
-    - if changes were required, use `BACKPORT: FROMGIT:`
-    - Example:
-        - if the commit message in the maintainer tree is
-```
-        important patch from upstream
+| 改动范围 | 编辑时检查 |
+| :--- | :--- |
+| 分支与范围 | 从最新的 `android12-5.10-lts` 创建主题分支。按目的拆分内核逻辑、配置、CI 和文档改动，保留实现所需的关联变更。 |
+| 内核代码与配置 | 遵循 [Linux 内核编码风格](Documentation/process/coding-style.rst)，沿用文件现有的命名、缩进和结构。修改 ARM64 默认选项时检查 `gki_defconfig` 和 Kconfig 依赖。 |
+| 模块与厂商适配 | 改动导出符号、模块接口或厂商适配时，检查 [`android/`](android/) 下相关 ABI/KMI 清单和对应模块，并说明兼容性影响。 |
+| CI 与文档 | 修改工作流时核对触发条件、实际检出的提交、权限和产物路径。修改文档时核对命令、相对链接和工作流名称。 |
 
-        This is the detailed description of the important patch
+避免无关的格式化、重命名或重排。构建产物、缓存、本地配置和凭据应留在 Git 之外。
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-```
->- then Joe Smith would upload the patch for the common kernel as
-```
-        FROMGIT: important patch from upstream
+## 提交规则
 
-        This is the detailed description of the important patch
+1. **拆分提交。** 每个提交完成一项可独立审阅的改动。维护类提交可用 `docs:`、`ci:` 等英文前缀，例如 `docs: clarify build artifacts`。内核提交沿用子系统前缀，在正文写清原因、影响和验证结果。
+2. **检查差异。** 提交前运行 `git diff --check`，暂存后运行 `git diff --cached --check`。内核补丁按需用 [`scripts/checkpatch.pl`](scripts/checkpatch.pl) 检查，并重新构建受影响的目标。
+3. **发起评审。** 常规改动通过 Pull Request 提交到 `android12-5.10-lts`。说明修改目的、测试结果、已知影响和未验证项。合并 AOSP 前核对来源和目标分支，解决并验证冲突后再合入默认分支。
 
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
+### 向 Linux 或 AOSP 提交补丁
 
-        Bug: 135791357
-        (cherry picked from commit 878a2fd9de10b03d11d2f622250285c7e63deace
-         https://git.kernel.org/pub/scm/linux/kernel/git/foo/bar.git test-branch)
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
+遵循目标项目的签署和补丁格式要求。用 `git commit -s` 添加自己的 `Signed-off-by:`。提交到 AOSP Gerrit 时保留 `Change-Id:`，有对应 Android 缺陷时填写 `Bug:`，并根据补丁来源使用 `UPSTREAM:`、`BACKPORT:`、`FROMGIT:`、`FROMLIST:` 或 `ANDROID:` 等标签。完整格式和示例见 [AOSP 补丁指南](https://android.googlesource.com/kernel/common/+/d5c0b800f887a6b039cdd63a165cfc1806b872fa/README.md)。
 
+## 许可证
 
-- If the patch has been submitted to LKML, but not accepted into any maintainer tree
-    - tag the patch subject with `FROMLIST:`
-    - add a `Link:` tag with a link to the submittal on lore.kernel.org
-    - add a `Bug:` tag with the Android bug (required for patches not accepted into
-a maintainer tree)
-    - if changes were required, use `BACKPORT: FROMLIST:`
-    - Example:
-```
-        FROMLIST: important patch from upstream
-
-        This is the detailed description of the important patch
-
-        Signed-off-by: Fred Jones <fred.jones@foo.org>
-
-        Bug: 135791357
-        Link: https://lore.kernel.org/lkml/20190619171517.GA17557@someone.com/
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
-
-## Requirements for Android-specific patches: `ANDROID:`
-
-- If the patch is fixing a bug to Android-specific code
-    - tag the patch subject with `ANDROID:`
-    - add a `Fixes:` tag that cites the patch with the bug
-    - Example:
-```
-        ANDROID: fix android-specific bug in foobar.c
-
-        This is the detailed description of the important fix
-
-        Fixes: 1234abcd2468 ("foobar: add cool feature")
-        Change-Id: I4caaaa566ea080fa148c5e768bb1a0b6f7201c01
-        Signed-off-by: Joe Smith <joe.smith@foo.org>
-```
-
-- If the patch is a new feature
-    - tag the patch subject with `ANDROID:`
-    - add a `Bug:` tag with the Android bug (required for android-specific features)
-
+许可说明见 [COPYING](COPYING) 和 [LICENSES](LICENSES)。具体文件以其 SPDX 标识或文件头为准。
