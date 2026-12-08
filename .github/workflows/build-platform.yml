@@ -81,13 +81,19 @@ jobs:
           /tmp/clang/bin/clang --version
           /tmp/clang/bin/ld.lld --version
 
-      - name: Build Image and modules in platform
+      - name: Build Image in platform
         run: |
           cd platform/kernel_platform/common
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- \
             CC="ccache clang" HOSTCC="ccache clang" HOSTCXX="ccache clang++" gki_defconfig
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- \
-            CC="ccache clang" HOSTCC="ccache clang" HOSTCXX="ccache clang++" -j"$(nproc)" Image modules
+            CC="ccache clang" HOSTCC="ccache clang" HOSTCXX="ccache clang++" -j"$(nproc)" Image
+
+      - name: Build kernel modules
+        working-directory: platform/kernel_platform/common
+        run: |
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- \
+            CC="ccache clang" HOSTCC="ccache clang" HOSTCXX="ccache clang++" -j"$(nproc)" modules
 
       - name: Package AnyKernel3 and modules
         run: |
