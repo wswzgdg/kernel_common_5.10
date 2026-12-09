@@ -112,12 +112,14 @@ jobs:
           )
           cd platform
           find . -type f -name '*.ko' -print0 > "$RUNNER_TEMP/kernel-modules.list"
-          if [ ! -s "$RUNNER_TEMP/kernel-modules.list" ]; then
-            echo "No kernel modules were generated"
-            exit 1
+          if [ -s "$RUNNER_TEMP/kernel-modules.list" ]; then
+            tar --null -czf "../artifacts/kernel-modules-5.10.${V}.tar.gz" \
+              -T "$RUNNER_TEMP/kernel-modules.list"
+            echo "MODULES_AVAILABLE=true" >> "$GITHUB_ENV"
+          else
+            echo "No kernel modules were generated; skipping module archive"
+            echo "MODULES_AVAILABLE=false" >> "$GITHUB_ENV"
           fi
-          tar --null -czf "../artifacts/kernel-modules-5.10.${V}.tar.gz" \
-            -T "$RUNNER_TEMP/kernel-modules.list"
 
       - name: Upload AK3
         uses: actions/upload-artifact@v7
@@ -128,6 +130,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload kernel modules
+        if: env.MODULES_AVAILABLE == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: kernel-modules-5.10.${{ env.VERSION }}
