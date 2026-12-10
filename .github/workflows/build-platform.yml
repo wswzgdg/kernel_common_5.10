@@ -1,0 +1,141 @@
+name: build-platform
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact:
+        description: Select the build artifacts to upload
+        type: choice
+        default: ak3
+        options:
+          - ak3
+          - kernel-image
+          - both
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      CCACHE_DIR: /home/runner/.ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPILERCHECK: string:zyc-clang-12.0.1-20230207
+      AK3_COMMIT: 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
+    steps:
+      - name: Checkout selected kernel commit
+        uses: actions/checkout@v5
+        with:
+          path: kernel_src
+          persist-credentials: false
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get clean
+          df -h
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git curl python3 build-essential bc bison flex libssl-dev libelf-dev ccache
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/repo" https://storage.googleapis.com/git-repo-downloads/repo
+          chmod +x "$RUNNER_TEMP/repo"
+
+          # Clang 12's ld.lld needs the libxml2 and ICU 74 runtime libraries.
+          # Use the runner's signed Ubuntu 24.04 package indexes.
+          runtime_dir="$RUNNER_TEMP/clang-runtime"
+          mkdir -p "$runtime_dir/lib"
+          cd "$runtime_dir"
+          apt-get download libxml2 libicu74
+          for package in libxml2_*.deb libicu74_*.deb; do
+            dpkg-deb -x "$package" extracted
+          done
+          cp -a extracted/usr/lib/*/lib*.so.* lib/
+          printf 'CLANG_RUNTIME_LIB=%s/lib\n' "$runtime_dir" >> "$GITHUB_ENV"
+
+      - name: Sync Ace 2 platform
+        run: |
+          export PATH="$RUNNER_TEMP:$PATH"
+          mkdir platform
+          cd platform
+          repo init -u https://github.com/Numbersf/kernel_manifest \
+            -b oneplus/sm8475 -m oneplus_ace2_b.xml --no-tags --depth=1
+          repo sync -j8 -c --no-tags --no-clone-bundle --retry-fetches=3
+
+      - name: Replace platform common with selected checkout
+        run: |
+          rm -rf platform/kernel_platform/common
+          mv kernel_src platform/kernel_platform/common
+
+      - name: Cache compiler outputs
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-clang12-20230207-${{ github.sha }}
+          restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-clang12-20230207-
+
+      - name: Install Clang 12
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/clang.tar.gz" \
+            https://github.com/ZyCromerZ/Clang/releases/download/12.0.1-20230207-release/Clang-12.0.1-20230207.tar.gz
+          mkdir "$RUNNER_TEMP/clang"
+          tar -xzf "$RUNNER_TEMP/clang.tar.gz" -C "$RUNNER_TEMP/clang"
+          echo "$RUNNER_TEMP/clang/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/clang/bin/clang" --version
+          LD_LIBRARY_PATH="$CLANG_RUNTIME_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+            "$RUNNER_TEMP/clang/bin/ld.lld" --version
+
+      - name: Build ARM64 kernel Image
+        working-directory: platform/kernel_platform/common
+        run: |
+          export LD_LIBRARY_PATH="$CLANG_RUNTIME_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          build_args=(ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu-
+            'CC=ccache clang' 'HOSTCC=ccache clang' 'HOSTCXX=ccache clang++')
+          make "${build_args[@]}" gki_defconfig
+          make "${build_args[@]}" -j"$(nproc)" Image
+          test -s arch/arm64/boot/Image
+          test -s vmlinux
+          test -s System.map
+          printf 'KERNEL_VERSION=%s\n' "$(make -s kernelversion)" >> "$GITHUB_ENV"
+
+      - name: Upload kernel image and symbols
+        if: inputs.artifact == 'kernel-image' || inputs.artifact == 'both'
+        uses: actions/upload-artifact@v7
+        with:
+          name: kernel-image
+          path: |
+            platform/kernel_platform/common/arch/arm64/boot/Image
+            platform/kernel_platform/common/vmlinux
+            platform/kernel_platform/common/System.map
+          if-no-files-found: error
+
+      - name: Package AnyKernel3
+        if: inputs.artifact == 'ak3' || inputs.artifact == 'both'
+        run: |
+          git init -q anykernel3
+          git -C anykernel3 fetch --depth=1 https://github.com/osm0sis/AnyKernel3.git "$AK3_COMMIT"
+          git -C anykernel3 checkout --detach FETCH_HEAD
+          cp platform/kernel_platform/common/arch/arm64/boot/Image anykernel3/Image
+          sed -i \
+            -e "s|^kernel.string=.*|kernel.string=kernel_common_5.10 (Linux $KERNEL_VERSION)|" \
+            -e 's|^do.devicecheck=.*|do.devicecheck=0|' \
+            -e 's|^device.name1=.*|device.name1=PHK110|' \
+            -e 's|^BLOCK=.*|BLOCK=boot;|' \
+            -e 's|^IS_SLOT_DEVICE=.*|IS_SLOT_DEVICE=auto;|' \
+            anykernel3/anykernel.sh
+          bash -n anykernel3/anykernel.sh
+
+      - name: Upload AnyKernel3
+        if: inputs.artifact == 'ak3' || inputs.artifact == 'both'
+        uses: actions/upload-artifact@v7
+        with:
+          name: AK3-kernel_common_5.10-${{ env.KERNEL_VERSION }}
+          path: anykernel3/
+          if-no-files-found: error
